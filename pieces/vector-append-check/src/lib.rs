@@ -2,14 +2,18 @@
 //!
 //! A section may grow at the end. Other members are informational. Row indexes
 //! are zero-based. Equality is [`serde_json::Value`] equality, including its
-//! number representation. The byte limit applies to each input, not to the
-//! parsed values, working memory or report.
+//! number representation: `1` and `1.0` differ, and decimals are equal when
+//! they are the same double. A whole number beyond 64 bits is refused, since
+//! it would be rounded and a changed one could look equal. When an object
+//! repeats a member name, the last one counts. The byte limit applies to each
+//! input, not to the parsed values, working memory or report.
 
 use serde::Serialize;
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::{self, Display, Formatter};
 use std::hash::{BuildHasherDefault, DefaultHasher};
+use std::num::IntErrorKind;
 
 #[cfg(target_arch = "wasm32")]
 mod guest;
@@ -64,6 +68,26 @@ pub struct Report {
     pub plain_changes: Vec<String>,
 }
 
+/// Whether the number at the start of `text` is a whole number that neither
+/// `i64` nor `u64` holds. Anything that is not a whole number is for serde.
+fn beyond_64_bits(text: &str) -> bool {
+    let end = text
+        .find(|c: char| !matches!(c, '0'..='9' | '-' | '+' | '.' | 'e' | 'E'))
+        .unwrap_or(text.len());
+    let number = &text[..end];
+    let parsed = if number.starts_with('-') {
+        number.parse::<i64>().map(|_| ())
+    } else {
+        number.parse::<u64>().map(|_| ())
+    };
+    parsed.is_err_and(|error| {
+        matches!(
+            error.kind(),
+            IntErrorKind::PosOverflow | IntErrorKind::NegOverflow
+        )
+    })
+}
+
 /// Refuse excessive nesting without giving a recursive parser the input.
 /// Count the outer object. JSON syntax and string decoding belong to serde.
 fn parse(file: &str, text: &str) -> Result<Map<String, Value>, String> {
@@ -74,8 +98,17 @@ fn parse(file: &str, text: &str) -> Result<Map<String, Value>, String> {
         ));
     }
     let mut depth = 0usize;
+    let mut in_number = false;
     let mut bytes = text.bytes().enumerate();
     while let Some((offset, byte)) = bytes.next() {
+        let starts_number = !in_number && matches!(byte, b'-' | b'0'..=b'9');
+        in_number = matches!(byte, b'0'..=b'9' | b'-' | b'+' | b'.' | b'e' | b'E');
+        if starts_number && beyond_64_bits(&text[offset..]) {
+            return Err(format!(
+                "Use a whole number that fits in 64 bits in the {file} file at byte {}, because a larger one cannot be compared exactly.",
+                offset + 1
+            ));
+        }
         match byte {
             b'"' => {
                 while let Some((_, byte)) = bytes.next() {

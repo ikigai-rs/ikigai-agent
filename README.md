@@ -26,7 +26,8 @@ The agent itself is still a scaffold. The first unpublished piece,
 [`vector-append-check`](pieces/vector-append-check), compares two JSON vector files. Its
 `check(before, after)` function returns a report you can print or serialize with serde. Each file
 can be up to 8 MiB and 64 levels deep, counting the outer object. Those limits do not bound the
-size of the report or the memory needed to compare rows.
+size of the report or the memory needed to compare rows. A whole number beyond 64 bits is refused,
+because a changed one could look equal.
 
 The WebAssembly endpoint `check` reads `urn:run-input:name:before` and `urn:run-input:name:after`
 and returns JSON. The test host binds those names until the runtime provides them. The checker uses

@@ -128,6 +128,32 @@ fn refusals_locate_the_file_and_the_problem() {
     );
 }
 
+#[test]
+fn whole_numbers_beyond_64_bits_are_refused() {
+    // Both round to the same double, so a changed row would look equal.
+    let old = r#"{"a":[18446744073709551616]}"#;
+    let new = r#"{"a":[18446744073709551617]}"#;
+    assert_eq!(
+        check(old, new).unwrap_err(),
+        "Use a whole number that fits in 64 bits in the before file at byte 7, because a larger one cannot be compared exactly."
+    );
+    assert_eq!(
+        check("{}", r#"{"a":[1,-9223372036854775809]}"#).unwrap_err(),
+        "Use a whole number that fits in 64 bits in the after file at byte 9, because a larger one cannot be compared exactly."
+    );
+    // The largest and smallest that fit, a decimal, an exponent, and digits in a string.
+    let fits = r#"{"a":[18446744073709551615,-9223372036854775808,1.00000000000000000000001,1e300,"99999999999999999999"]}"#;
+    assert_eq!(check(fits, fits).unwrap().verdict, OnlyAdds);
+    let other = fits.replace("18446744073709551615", "18446744073709551614");
+    assert_eq!(check(fits, &other).unwrap().verdict, NotOnlyAdds);
+    // A number that is not JSON keeps serde's refusal.
+    for bad in ["01", "-", "1-2"] {
+        assert!(check(&format!(r#"{{"a":[{bad}]}}"#), "{}")
+            .unwrap_err()
+            .starts_with("Fix the invalid JSON in the before file"));
+    }
+}
+
 fn nested(levels: usize) -> String {
     format!(
         r#"{{"a":{}0{}}}"#,

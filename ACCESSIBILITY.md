@@ -59,7 +59,7 @@ Evaluation is in progress. No conformance claim.
 
 | Check | Result | Evidence |
 |---|---|---|
-| Refusal sentences pinned by tests | Pass | `refusals_locate_the_file_and_the_problem`, `depth_65_in_child_on_two_mib_stack` and `invalid_utf8_is_located` |
+| Refusal sentences pinned by tests | Pass | `refusals_locate_the_file_and_the_problem`, `whole_numbers_beyond_64_bits_are_refused`, `depth_65_in_child_on_two_mib_stack` and `invalid_utf8_is_located` |
 | Verdict and counts in words without layout cues | Pass | `append_and_object_member_order` and `text_is_linear_and_escapes_untrusted_names` |
 | Terminal controls escaped in plain text | Pass | `text_is_linear_and_escapes_untrusted_names` |
 | Text read by a screen reader | Blocked | No screen-reader session has been run. |
