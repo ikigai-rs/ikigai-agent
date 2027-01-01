@@ -5,5 +5,7 @@ that carries it.
 
 ## Unreleased
 
-- The repository: a workspace with one empty crate, CI, the agent rules and the accessibility
-  statement. Nothing runs yet.
+- Added `vector-append-check`, an unpublished Rust library and WebAssembly guest that checks
+  whether JSON vector sections grew only at the end. It reports displaced rows and changes to
+  plain members in JSON or plain text.
+- Set up the workspace, CI, agent rules and accessibility statement.
