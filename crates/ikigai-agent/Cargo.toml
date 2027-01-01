@@ -1,0 +1,15 @@
+[package]
+name = "ikigai-agent"
+description = "Agents that run as WebAssembly guests on ikigai and hold only what their task is granted."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "../../README.md"
+keywords = ["ikigai", "agents", "wasm", "capabilities", "sandbox"]
+categories = ["wasm"]
+# A scaffold: nothing is published until an agent runs and its limits are tested.
+publish = false
+
+[dependencies]

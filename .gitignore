@@ -1,0 +1,6 @@
+/target
+.DS_Store
+.claude/settings.local.json
+# A library today, so no lockfile: CI resolves what a stranger's build would. If a binary ships from
+# here, commit Cargo.lock, because `cargo install --locked` needs it.
+Cargo.lock
