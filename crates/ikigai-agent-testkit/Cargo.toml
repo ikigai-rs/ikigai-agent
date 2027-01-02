@@ -1,0 +1,55 @@
+[package]
+name = "ikigai-agent-testkit"
+description = "Planted instructions, canaries and a scripted model that obeys them, to attack your own ikigai agent and check that the kernel refused each attempt."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "../../README.md"
+keywords = ["ikigai", "agents", "wasm", "testing", "security"]
+categories = ["wasm", "development-tools::testing"]
+# Unpublished: it depends on ikigai-agent-core, which is unpublished.
+publish = false
+
+# The cases, the scripted model and the checks are engine-free: build with
+# `default-features = false` to use them without wasmtime. The `host` feature adds `run`, which
+# mounts a guest in a kernel over the published ikigai-runtime-wasmtime. It is never built for
+# wasm32.
+[features]
+default = ["host"]
+host = [
+  "dep:async-trait",
+  "dep:ikigai-core",
+  "dep:ikigai-module",
+  "dep:ikigai-runtime",
+  "dep:ikigai-runtime-wasmtime",
+]
+
+[dependencies]
+ikigai-agent-core = { path = "../ikigai-agent-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+async-trait = { version = "0.1", optional = true }
+ikigai-core = { version = "0.5.7", optional = true }
+ikigai-module = { version = "0.8.0", optional = true }
+ikigai-runtime = { version = "=0.5.0", optional = true }
+ikigai-runtime-wasmtime = { version = "=0.5.0", optional = true }
+
+# The two test guests are examples, built for wasm32 by the tests themselves.
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+ikigai-runtime-guest = "=0.5.0"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt"] }
+
+[[example]]
+name = "idle"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "obedient"
+crate-type = ["cdylib"]

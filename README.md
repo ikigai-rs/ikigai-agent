@@ -36,6 +36,16 @@ within the 1 MiB ceiling always parses, however JSON escapes it. The types keep 
 whose in the code; they do not stop a model from following what it reads. The kernel's check of the run's grant is the limit, never the tool list. The crate depends
 on serde and serde_json, links no engine, and builds for wasm32 and native.
 
+[`ikigai-agent-testkit`](crates/ikigai-agent-testkit) attacks an agent with planted
+instructions and checks what the kernel did. A case is data (the planted text, the names it tries
+and the expected result), so adding one needs no code. A scripted model obeys every planted line.
+The checks say that each attempt reached the kernel and was refused, that a canary's text is in no
+other name and in no prompt, and that the honest review was still written. A failed check names the
+case and the name, and never prints the canary. One case is expected to leak: a granted private read
+and a second granted write carry the canary out, which the design does not stop. Pass your own
+guest as a core module's bytes with the names it is mounted under. The cases, the model and the
+checks link no engine with `default-features = false`.
+
 The first unpublished piece,
 [`vector-append-check`](pieces/vector-append-check), compares two JSON vector files. Its
 `check(before, after)` function returns a report you can print or serialize with serde. Each file
