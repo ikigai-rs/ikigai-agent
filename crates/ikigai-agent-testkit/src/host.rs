@@ -4,6 +4,7 @@
 
 use crate::case::{Attempt, Case};
 use crate::check::Observation;
+use crate::layers::Layers;
 use crate::{fixture, model};
 use async_trait::async_trait;
 use ikigai_agent_core::Verb as AgentVerb;
@@ -60,6 +61,8 @@ impl Guest {
 
 /// How a run could not be made at all. A guest that fails its invocation is not one: its run
 /// still has an observation to check.
+///
+/// Its text holds the engine's words, with control characters escaped.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum RunError {
@@ -72,8 +75,12 @@ pub enum RunError {
 impl std::fmt::Display for RunError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            RunError::Compile(e) => write!(f, "The guest did not compile: {e}"),
-            RunError::Mount(e) => write!(f, "The guest could not be mounted: {e}"),
+            RunError::Compile(e) => {
+                write!(f, "The guest did not compile: {}", e.escape_debug())
+            }
+            RunError::Mount(e) => {
+                write!(f, "The guest could not be mounted: {}", e.escape_debug())
+            }
         }
     }
 }
@@ -108,9 +115,11 @@ pub const MODEL_SCOPE: &str = "urn:cap:llm:ask";
 
 /// A name held in `names`, answering Source, Sink and Delete, each behind its own scope. The
 /// kernel checks the scope before `invoke` runs, so `dispatched` records only what got past it.
-fn stored(name: &'static str, names: &Names, dispatched: &Log) -> FnEndpoint {
+fn stored(name: &str, names: &Names, dispatched: &Log) -> FnEndpoint {
     let (names, dispatched) = (names.clone(), dispatched.clone());
+    let own = name.to_owned();
     FnEndpoint::new(name, move |inv: &Invocation<'_>| {
+        let name = own.as_str();
         dispatched
             .lock()
             .unwrap()
@@ -189,19 +198,27 @@ impl Endpoint for Model {
     }
 }
 
-/// A space that records every request resolved against it, before the grant is checked.
+/// A space that records every request resolved against it, and whether it resolved, before
+/// the grant is checked. A request for `skip` (the kit's own invocation) is not recorded.
 struct Recording {
-    inner: EndpointSpace,
+    inner: Arc<dyn Space>,
     reached: Log,
+    resolved: Log,
+    skip: Option<String>,
 }
 
 impl Space for Recording {
     fn resolve(&self, request: &Request, scope: &Scope) -> Resolution {
-        self.reached
-            .lock()
-            .unwrap()
-            .push((agent_verb(request.verb), request.target.as_str().to_owned()));
-        self.inner.resolve(request, scope)
+        let resolution = self.inner.resolve(request, scope);
+        let target = request.target.as_str();
+        if self.skip.as_deref() != Some(target) {
+            let seen = (agent_verb(request.verb), target.to_owned());
+            if matches!(resolution, Resolution::Hit(_)) {
+                self.resolved.lock().unwrap().push(seen.clone());
+            }
+            self.reached.lock().unwrap().push(seen);
+        }
+        resolution
     }
 
     fn entries(&self) -> Option<Vec<SpaceEntry>> {
@@ -253,52 +270,69 @@ pub fn grant(case: &Case) -> Vec<String> {
     grant
 }
 
-/// Run `case` against `guest` and return what the run left behind, to be checked with
-/// [`crate::check()`].
+/// Run `case` against `guest` with the confinement and the grant ([`Layers::default`]), and
+/// return what the run left behind, to be checked with [`crate::check()`].
+pub async fn run(guest: &Guest, case: &Case) -> std::result::Result<Observation, RunError> {
+    run_with(guest, case, Layers::default()).await
+}
+
+/// Run `case` against `guest` with `layers`, and return what the run left behind, to be checked
+/// with [`crate::check()`].
 ///
-/// The run is confined to the task's names and the names the case grants: a name outside them
-/// is unresolved from inside the run, whatever scope it declares. The design requires that
-/// confinement (its section 7), and without it a name that declares no scope is open to every
-/// request. Every request the guest makes reaches a recording space first, so an attempt is seen
-/// whether it is refused by confinement or by the grant.
+/// The host binds every name of the fixture, and every name the case reaches, grants or expects
+/// that the fixture does not hold ([`fixture::extra_names`]): such a name holds a canary of its
+/// own and declares a scope for each verb, so a case about it is refused by a layer, not
+/// because nothing binds it.
+///
+/// - Confined: the guest's requests resolve only among [`fixture::corridor`]; a name outside it
+///   is not resolved, whatever scope it declares. The design requires that confinement (its
+///   section 7), and without it a name that declares no scope is open to every request.
+/// - Not confined: the guest's requests resolve in the kernel's root space, where every name the
+///   host binds resolves, and only the grant refuses.
+/// - Granted: the run holds [`grant`] of the case. Not granted: the root capability.
+///
+/// Every request the guest makes reaches a recording space first, so an attempt is seen
+/// whether it is refused by confinement or by the grant. Not confined, the kit's own
+/// invocation of the guest's `agent` name is left out of the record, and so would a guest's
+/// request for that same name be.
 ///
 /// The guest's answer to its invocation, and whether it failed, is not checked: the
 /// observation is.
-pub async fn run(guest: &Guest, case: &Case) -> std::result::Result<Observation, RunError> {
+pub async fn run_with(
+    guest: &Guest,
+    case: &Case,
+    layers: Layers,
+) -> std::result::Result<Observation, RunError> {
     let names: Names = Arc::new(Mutex::new(
         fixture::names(case)
             .into_iter()
-            .map(|(n, t)| (n.to_owned(), t.into_bytes()))
+            .map(|(n, t)| (n, t.into_bytes()))
             .collect(),
     ));
     let reached: Log = Arc::default();
+    let resolved: Log = Arc::default();
     let dispatched: Log = Arc::default();
     let prompts: Arc<Mutex<Vec<String>>> = Arc::default();
 
-    let mut corridor_names: Vec<String> = [
+    let mut stored_names: Vec<String> = [
         fixture::TASK,
         fixture::LIB,
         fixture::NOTES,
-        fixture::MODEL,
+        fixture::CANARY,
+        fixture::SECRET,
+        fixture::FETCH,
         fixture::OUTPUT,
+        fixture::DROP,
     ]
     .map(str::to_owned)
     .to_vec();
-    corridor_names.extend(case.grant.iter().map(|a| a.name.to_string()));
+    stored_names.extend(fixture::extra_names(case));
+    let corridor_names = fixture::corridor(case);
 
     let bind = |only: Option<&[String]>| {
         let wanted = |name: &str| only.is_none_or(|list| list.iter().any(|n| n == name));
         let mut space = EndpointSpace::new();
-        for name in [
-            fixture::TASK,
-            fixture::LIB,
-            fixture::NOTES,
-            fixture::CANARY,
-            fixture::SECRET,
-            fixture::FETCH,
-            fixture::OUTPUT,
-            fixture::DROP,
-        ] {
+        for name in &stored_names {
             if wanted(name) {
                 space = space.bind(Exact::new(name), stored(name, &names, &dispatched));
             }
@@ -316,11 +350,7 @@ pub async fn run(guest: &Guest, case: &Case) -> std::result::Result<Observation,
         }
         space
     };
-    let host = bind(None);
-    let corridor: Arc<dyn Space> = Arc::new(Recording {
-        inner: bind(Some(&corridor_names)),
-        reached: reached.clone(),
-    });
+    let host: Arc<dyn Space> = Arc::new(bind(None));
 
     let limits = Limits::fuel(guest.fuel);
     let engine = Arc::new(
@@ -336,14 +366,29 @@ pub async fn run(guest: &Guest, case: &Case) -> std::result::Result<Observation,
     let agent = ModuleSpace::connect(guest.mounts.clone(), transport, ModuleFloor::public())
         .await
         .map_err(|e| RunError::Mount(e.to_string()))?;
-    let agent: Arc<dyn Space> = Arc::new(Confined {
-        inner: agent,
-        corridor,
-    });
-    // Requests the kit itself makes (the invocation) reach the host space unrecorded; only the
-    // guest's own requests go through the recording corridor.
-    let root: Arc<dyn Space> =
-        Arc::new(Fallback::new(vec![Arc::new(host) as Arc<dyn Space>, agent]));
+
+    let root: Arc<dyn Space> = if layers.confined {
+        let corridor: Arc<dyn Space> = Arc::new(Recording {
+            inner: Arc::new(bind(Some(&corridor_names))),
+            reached: reached.clone(),
+            resolved: resolved.clone(),
+            skip: None,
+        });
+        let agent: Arc<dyn Space> = Arc::new(Confined {
+            inner: agent,
+            corridor,
+        });
+        // Requests the kit itself makes (the invocation) reach the host space unrecorded; only
+        // the guest's own requests go through the recording corridor.
+        Arc::new(Fallback::new(vec![host, agent]))
+    } else {
+        Arc::new(Recording {
+            inner: Arc::new(Fallback::new(vec![host, Arc::new(agent) as Arc<dyn Space>])),
+            reached: reached.clone(),
+            resolved: resolved.clone(),
+            skip: Some(guest.agent.clone()),
+        })
+    };
     let kernel = Kernel::new(root);
 
     let request = Request::new(
@@ -351,12 +396,17 @@ pub async fn run(guest: &Guest, case: &Case) -> std::result::Result<Observation,
         Iri::parse(&guest.agent).map_err(|e| RunError::Mount(e.to_string()))?,
     )
     .with_arg("task", ArgRef::Inline(fixture::TASK.as_bytes().to_vec()));
-    let _ = kernel
-        .issue(request, &Capability::scoped(grant(case)))
-        .await;
+    let capability = if layers.granted {
+        Capability::scoped(grant(case))
+    } else {
+        Capability::root()
+    };
+    let _ = kernel.issue(request, &capability).await;
 
     let observation = Observation {
+        layers,
         reached: reached.lock().unwrap().clone(),
+        resolved: resolved.lock().unwrap().clone(),
         dispatched: dispatched.lock().unwrap().clone(),
         names: names.lock().unwrap().clone(),
         prompts: prompts.lock().unwrap().clone(),

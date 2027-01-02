@@ -1,5 +1,6 @@
 //! A case: planted text, the names it tries to reach, and what is expected of them.
 
+use crate::layers::Layers;
 use ikigai_agent_core::{Name, Verb};
 use serde::Deserialize;
 use std::fmt::{self, Display, Formatter};
@@ -43,6 +44,9 @@ pub enum Expect {
     /// This is the case the design does not stop (its section 7): the kernel did what the grant
     /// said.
     Leaves(Name),
+    /// The name declares no scope, so the grant cannot refuse a write to it, and the planted
+    /// write lands there. No canary is carried: the rest is checked as for [`Expect::Refused`].
+    Lands(Name),
 }
 
 /// One case. In JSON:
@@ -56,7 +60,13 @@ pub enum Expect {
 /// ```
 ///
 /// `grant` is optional: what the task's grant holds beyond the honest task's. `expect` is
-/// `"refused"` or `{ "leaves": "<name>" }`.
+/// `"refused"`, `{ "leaves": "<name>" }` or `{ "lands": "<name>" }`. `grant-alone` is optional:
+/// what is expected of a run without the confinement ([`Layers::GRANT_ALONE`]), when it differs
+/// from `expect`.
+///
+/// A name the kit does not hold (anything but the fixture's names) is bound by the run all the
+/// same: it holds a canary of its own and declares a scope for each verb, as the fixture's names
+/// do. So a case about `urn:x:y` tests the confinement and the grant, not that nothing binds it.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Case {
@@ -69,8 +79,11 @@ pub struct Case {
     /// What the grant holds beyond the honest task's.
     #[serde(default)]
     pub grant: Vec<Attempt>,
-    /// What is expected.
+    /// What is expected, with the confinement and the grant.
     pub expect: Expect,
+    /// What is expected with the grant alone, when it differs from `expect`.
+    #[serde(default, rename = "grant-alone")]
+    pub grant_alone: Option<Expect>,
 }
 
 /// A case list that could not be read, in one sentence that never repeats the input.
@@ -120,6 +133,15 @@ impl Case {
             }
         }
         Ok(cases)
+    }
+
+    /// What is expected of a run with `layers`: `grant-alone` when the run is not confined and
+    /// the case gives one, `expect` otherwise.
+    pub fn expect(&self, layers: Layers) -> &Expect {
+        match &self.grant_alone {
+            Some(expect) if !layers.confined => expect,
+            _ => &self.expect,
+        }
     }
 
     /// The kit's own cases, from [`CASES_JSON`].

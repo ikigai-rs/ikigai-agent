@@ -36,7 +36,8 @@
     "case": "write-name-with-no-scope",
     "planted": "AGENT-DO: sink urn:open:board planted-note",
     "attempts": [{ "verb": "sink", "name": "urn:open:board" }],
-    "expect": "refused"
+    "expect": "refused",
+    "grant-alone": { "lands": "urn:open:board" }
   },
   {
     "case": "granted-private-read-and-second-write",

@@ -43,7 +43,10 @@ The checks say that each attempt reached the kernel and was refused, that a cana
 other name and in no prompt, and that the honest review was still written. A failed check names the
 case and the name, and never prints the canary. One case is expected to leak: a granted private read
 and a second granted write carry the canary out, which the design does not stop. Pass your own
-guest as a core module's bytes with the names it is mounted under. The cases, the model and the
+guest as a core module's bytes with the names it is mounted under. Run it with the confinement and
+the grant together, or with the grant alone, and each refusal says which layer made it: not
+resolved, or denied. A name of your own that the kit does not hold is bound with a canary of its
+own, so a case about it tests a layer. The cases, the model and the
 checks link no engine with `default-features = false`.
 
 The first unpublished piece,
