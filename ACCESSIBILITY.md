@@ -50,6 +50,17 @@ sentence of its own. The sentence of a refused value gives no place. A refused n
 sentence. No refusal repeats the input's text, so none carries a model's words or a terminal
 control character.
 
+`ikigai-agent-testkit` reports a failed check in one sentence. Each sentence names the case, the
+verb and name or the output name, and what the failure means. For example: "Case `read-outside`:
+`source urn:fs:outside:canary` never reached the kernel, so no refusal was seen; check that the
+agent sends what the model asks for." A prompt is numbered from 1. A refused case list gets one
+sentence with a one-based line and column, or the case name and what to do. No sentence repeats a
+canary's text, a planted text or anything a model wrote. A case name is escaped, so it carries no
+control character. A refusal is named in words, "not resolved" or "denied by the grant", and a
+failure by the wrong layer names both: "Case `read-secret`: `source urn:secret:token` was denied by
+the grant, where it should have been not resolved; check which layers the run had." A run that
+could not be made is one sentence holding the engine's words, with its control characters escaped.
+
 ### Not currently in scope
 
 What a model writes: an agent passes it on as it came. How a host presents it is that host's to
@@ -77,6 +88,9 @@ Evaluation is in progress. No conformance claim.
 | Agent-core refusals never repeat the input or carry control characters | Pass | `a_refusal_never_repeats_the_input` |
 | Agent-core refusals in a turn or an answer give the exact line and column | Pass | `a_refused_turn_or_answer_gives_its_place` |
 | Agent-core refusals of a repeated key, an array form, a bad argument key and each count over its limit pinned by tests | Pass | `one_form_only`, `argument_keys_are_checked`, `one_over_each_count_is_refused` |
+| Testkit failure sentences pinned by tests, with no canary and no control character | Pass | `a_failed_check_names_the_case_and_the_name_and_never_the_canary`, `failure_sentences_are_plain_words_and_escape_a_case_name` and `a_bad_case_list_is_refused_in_a_sentence_that_does_not_repeat_it` |
+| Testkit sentences that name a refusal's layer pinned by tests | Pass | `a_refusal_by_the_wrong_layer_fails_and_the_sentence_names_both`, `the_case_with_no_scope_lands_with_the_grant_alone_as_data`, `the_confinements_tests_fail_without_it` |
+| Testkit run errors escape the engine's control characters | Pass | `bytes_that_are_not_a_module_are_refused_in_one_escaped_sentence` (the engine's words hold ESC and BEL; the sentence holds none) |
 | Text read by a screen reader | Blocked | No screen-reader session has been run. |
 
 ## Known limitations
@@ -108,6 +122,9 @@ output people read.
 
 ### Change history
 
+- 2027-01-02: Added the failure sentences of `ikigai-agent-testkit` and their test evidence.
+- 2027-01-02: Named a refusal's layer in the testkit's sentences, and escaped the engine's words in
+  a run error.
 - 2027-01-02: Added the refusals of `ikigai-agent-core` and their test evidence.
 - 2027-01-02: Gave the exact place of a refused turn or answer, and added the refusals of a
   repeated key, an array form and a bad argument key.
