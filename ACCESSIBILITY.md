@@ -20,7 +20,7 @@ Adapted from the [ACCESSIBILITY.md template](https://github.com/mgifford/ACCESSI
 | Private channel | [private vulnerability reporting](https://github.com/ikigai-rs/ikigai-agent/security/advisories/new), for anything security-sensitive |
 | Target | WCAG 2.2 Level AA, for any page or terminal that presents this output |
 | Status | Evaluation in progress. No conformance claim. |
-| Last reviewed | 2027-01-01 |
+| Last reviewed | 2027-01-02 |
 | Next review | when a crate adds or changes output people read |
 
 ## Commitment
@@ -38,6 +38,13 @@ text rendering. The first line states the verdict in words. Each section gives r
 identifies any moved, changed or removed rows by zero-based index. Plain member changes follow.
 The text quotes member names and escapes control characters. A refusal names the before or after
 file, gives a one-based location and suggests a correction.
+
+`ikigai-agent-core` refuses a task, a model's turn, a tool call or a tool answer in one sentence
+that names which input, what was wrong and what to do: too large (with the byte limit), too deep
+(with a one-based byte and the level limit), not JSON of the expected form (with a one-based line
+and column), or a value out of range (with the range). A refused name gets the same kind of
+sentence. No refusal repeats the input's text, so none carries a model's words or a terminal
+control character.
 
 ### Not currently in scope
 
@@ -62,6 +69,8 @@ Evaluation is in progress. No conformance claim.
 | Refusal sentences pinned by tests | Pass | `refusals_locate_the_file_and_the_problem`, `whole_numbers_beyond_64_bits_are_refused`, `depth_65_in_child_on_two_mib_stack` and `invalid_utf8_is_located` |
 | Verdict and counts in words without layout cues | Pass | `append_and_object_member_order` and `text_is_linear_and_escapes_untrusted_names` |
 | Terminal controls escaped in plain text | Pass | `text_is_linear_and_escapes_untrusted_names` |
+| Agent-core refusal sentences pinned by tests | Pass | `a_malformed_tool_call_is_refused_at_its_place`, `values_out_of_range_are_refused_in_words`, `too_large_is_refused_before_parsing`, `too_deep_is_refused_before_parsing` and `malformed_names_are_refused` |
+| Agent-core refusals never repeat the input or carry control characters | Pass | `a_refusal_never_repeats_the_input` |
 | Text read by a screen reader | Blocked | No screen-reader session has been run. |
 
 ## Known limitations
@@ -93,6 +102,7 @@ output people read.
 
 ### Change history
 
+- 2027-01-02: Added the refusals of `ikigai-agent-core` and their test evidence.
 - 2027-01-01 Added vector reports, input refusals and their test evidence.
 - 2026-12-31: first version, for the scaffold.
 
