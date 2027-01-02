@@ -14,14 +14,14 @@ Adapted from the [ACCESSIBILITY.md template](https://github.com/mgifford/ACCESSI
 | Field | Value |
 |---|---|
 | Project | ikigai-agent: agents that run as WebAssembly guests, as Rust crates |
-| Published at | not published: a scaffold |
+| Published at | unpublished |
 | Owner | the maintainers of this repository |
 | Report a barrier | [a GitHub issue](https://github.com/ikigai-rs/ikigai-agent/issues/new) |
 | Private channel | [private vulnerability reporting](https://github.com/ikigai-rs/ikigai-agent/security/advisories/new), for anything security-sensitive |
 | Target | WCAG 2.2 Level AA, for any page or terminal that presents this output |
 | Status | Evaluation in progress. No conformance claim. |
-| Last reviewed | 2026-12-31 |
-| Next review | when a crate first emits a sentence a person reads |
+| Last reviewed | 2027-01-01 |
+| Next review | when a crate adds or changes output people read |
 
 ## Commitment
 
@@ -33,12 +33,11 @@ asked for and what granting it would allow, and never carry that in layout, colo
 
 ### In scope
 
-Nothing is emitted yet. As the crates add output people read, each kind is listed here with its form
-and its test:
-
-- what an agent asks a person for, and the refusal that led to it;
-- the record of a run: what it read, what it wrote and what it was refused;
-- the sentences that refuse a task that is not written correctly.
+The [vector append check](pieces/vector-append-check) returns a JSON report and offers a plain
+text rendering. The first line states the verdict in words. Each section gives row counts and
+identifies any moved, changed or removed rows by zero-based index. Plain member changes follow.
+The text quotes member names and escapes control characters. A refusal names the before or after
+file, gives a one-based location and suggests a correction.
 
 ### Not currently in scope
 
@@ -48,24 +47,27 @@ terminal shows it.
 
 ## The rules that output follows
 
-When output arrives, it follows the rules ikigai's other crates follow: one sentence per refusal that
+Output follows the rules ikigai's other crates follow: one sentence per refusal that
 names what was wrong and what to do; no meaning carried by color, symbols or alignment alone; no
 terminal control characters from untrusted input; American English.
 
 ## Conformance status
 
-No conformance claim. There is no output to evaluate yet.
+Evaluation is in progress. No conformance claim.
 
 ## Evidence
 
 | Check | Result | Evidence |
 |---|---|---|
-| Refusal sentences pinned by tests | Blocked | no crate emits a refusal yet |
-| Text read by a screen reader | Blocked | nothing to read yet; no screen-reader session has been run |
+| Refusal sentences pinned by tests | Pass | `refusals_locate_the_file_and_the_problem`, `whole_numbers_beyond_64_bits_are_refused`, `depth_65_in_child_on_two_mib_stack` and `invalid_utf8_is_located` |
+| Verdict and counts in words without layout cues | Pass | `append_and_object_member_order` and `text_is_linear_and_escapes_untrusted_names` |
+| Terminal controls escaped in plain text | Pass | `text_is_linear_and_escapes_untrusted_names` |
+| Text read by a screen reader | Blocked | No screen-reader session has been run. |
 
 ## Known limitations
 
-None known, because nothing is emitted yet.
+A long list of moved rows can be repetitive when read aloud. The tests check the sentences
+and their order. They do not evaluate speech or how a host presents decoded JSON strings.
 
 ## Contributor requirements
 
@@ -91,6 +93,7 @@ output people read.
 
 ### Change history
 
+- 2027-01-01 Added vector reports, input refusals and their test evidence.
 - 2026-12-31: first version, for the scaffold.
 
 ## References

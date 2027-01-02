@@ -22,7 +22,25 @@ from carrying private text to a place it was also allowed to write.
 It is a set of crates over [ikigai-runtime](https://github.com/ikigai-rs/ikigai-runtime), which runs
 the guests. The runtime does not depend on anything here.
 
-Status: scaffold. The design is being written. Nothing is built and nothing is published.
+The agent itself is still a scaffold. The first unpublished piece,
+[`vector-append-check`](pieces/vector-append-check), compares two JSON vector files. Its
+`check(before, after)` function returns a report you can print or serialize with serde. Each file
+can be up to 8 MiB and 64 levels deep, counting the outer object. Those limits do not bound the
+size of the report or the memory needed to compare rows. A whole number beyond 64 bits is refused,
+because a changed one could look equal.
+
+The WebAssembly endpoint `check` reads `urn:run-input:name:before` and `urn:run-input:name:after`
+and returns JSON. The test host binds those names until the runtime provides them. The checker uses
+Rust's component linker with the WASI adapter disabled so its only import is the kernel.
+The tests also run a standard `wasm32-wasip2` build, whose standard library imports WASI
+interfaces including clocks. The endpoint world grants no WASI authority. The native component tests
+build both versions and a separate test probe in temporary directories. The shared CI test step
+installs the targets on its runners. For a local run, install the targets once before testing.
+
+```sh
+rustup target add wasm32-wasip2 wasm32-unknown-unknown
+cargo test --workspace
+```
 
 ## License
 

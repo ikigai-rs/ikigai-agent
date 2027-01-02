@@ -1,8 +1,6 @@
 [workspace]
 resolver = "2"
-# One crate today. The design decides which others join it under crates/, and why each is a crate of
-# its own.
-members = ["crates/*"]
+members = ["crates/*", "pieces/vector-append-check"]
 
 [workspace.package]
 version = "0.1.0"
