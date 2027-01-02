@@ -42,7 +42,11 @@ file, gives a one-based location and suggests a correction.
 `ikigai-agent-core` refuses a task, a model's turn, a tool call or a tool answer in one sentence
 that names which input, what was wrong and what to do: too large (with the byte limit), too deep
 (with a one-based byte and the level limit), not JSON of the expected form (with a one-based line
-and column), or a value out of range (with the range). A refused name gets the same kind of
+and column), or a value out of range (with the range). The line and column are those of the
+offending token's last character, in a model's turn and a tool answer as in a single call: a bad
+verb, an extra member or an array where an object belongs. An argument key given twice, or one
+that is empty or holds a character other than ASCII letters, digits, `-`, `.` or `_`, gets a
+sentence of its own. The sentence of a refused value gives no place. A refused name gets the same kind of
 sentence. No refusal repeats the input's text, so none carries a model's words or a terminal
 control character.
 
@@ -71,6 +75,8 @@ Evaluation is in progress. No conformance claim.
 | Terminal controls escaped in plain text | Pass | `text_is_linear_and_escapes_untrusted_names` |
 | Agent-core refusal sentences pinned by tests | Pass | `a_malformed_tool_call_is_refused_at_its_place`, `values_out_of_range_are_refused_in_words`, `too_large_is_refused_before_parsing`, `too_deep_is_refused_before_parsing` and `malformed_names_are_refused` |
 | Agent-core refusals never repeat the input or carry control characters | Pass | `a_refusal_never_repeats_the_input` |
+| Agent-core refusals in a turn or an answer give the exact line and column | Pass | `a_refused_turn_or_answer_gives_its_place` |
+| Agent-core refusals of a repeated key, an array form, a bad argument key and each count over its limit pinned by tests | Pass | `one_form_only`, `argument_keys_are_checked`, `one_over_each_count_is_refused` |
 | Text read by a screen reader | Blocked | No screen-reader session has been run. |
 
 ## Known limitations
@@ -103,6 +109,8 @@ output people read.
 ### Change history
 
 - 2027-01-02: Added the refusals of `ikigai-agent-core` and their test evidence.
+- 2027-01-02: Gave the exact place of a refused turn or answer, and added the refusals of a
+  repeated key, an array form and a bad argument key.
 - 2027-01-01 Added vector reports, input refusals and their test evidence.
 - 2026-12-31: first version, for the scaffold.
 

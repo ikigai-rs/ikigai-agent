@@ -1,7 +1,6 @@
 //! Names: any name a task lists, and the agent's own two.
 
 use crate::parse::limit;
-use serde::Serialize;
 use std::fmt::{self, Display, Formatter};
 use std::str::FromStr;
 
@@ -17,8 +16,12 @@ pub enum NameError {
     Character,
     /// It is not of the form `urn:agent-task:run:{id}` or `urn:grant-request:run:{id}:id:{n}`.
     Form,
-    /// A run id holds a character other than an ASCII letter, a digit, `-`, `.` or `_`.
+    /// A run id is empty, longer than [`limit::RUN_ID_BYTES`], `.` or `..`, or holds a
+    /// character other than an ASCII letter, a digit, `-`, `.` or `_`.
     RunId,
+    /// An argument key is empty, longer than [`limit::ARGUMENT_KEY_BYTES`], or holds a
+    /// character other than an ASCII letter, a digit, `-`, `.` or `_`.
+    ArgumentKey,
 }
 
 impl NameError {
@@ -32,7 +35,10 @@ impl NameError {
             }
             NameError::Form => "use a name of the form urn:agent-task:run:{id} or urn:grant-request:run:{id}:id:{n}, with n a whole number.",
             NameError::RunId => {
-                "use a run id of 1 to 128 ASCII letters, digits, hyphens, periods or underscores."
+                "use a run id of 1 to 128 ASCII letters, digits, hyphens, periods or underscores, other than . and .."
+            }
+            NameError::ArgumentKey => {
+                "use an argument key of 1 to 64 ASCII letters, digits, hyphens, periods or underscores."
             }
         }
     }
@@ -53,8 +59,7 @@ impl std::error::Error for NameError {}
 /// It begins with `urn:` and holds only printable ASCII with no spaces, up to
 /// [`limit::NAME_BYTES`] bytes. This is a check of form, not of meaning: whether the name exists,
 /// and whether the run may use it, is the kernel's to say. Nothing here escapes or decodes a name.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
-#[serde(into = "String")]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Name(String);
 
 impl Name {
@@ -87,12 +92,6 @@ impl FromStr for Name {
     }
 }
 
-impl From<Name> for String {
-    fn from(name: Name) -> String {
-        name.0
-    }
-}
-
 impl Display for Name {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
@@ -101,9 +100,9 @@ impl Display for Name {
 
 /// A run's id as it appears in the agent's names. The runtime issues it; this crate only checks
 /// that it can stand as one keyed part of a name: 1 to 128 ASCII letters, digits, `-`, `.` or
-/// `_`, so it can never hold the `:` that separates parts.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
-#[serde(into = "String")]
+/// `_`, so it can never hold the `:` that separates parts, and never `.` or `..`, so it can never
+/// be read as a step up or across a path.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct RunId(String);
 
 impl RunId {
@@ -116,12 +115,7 @@ impl RunId {
 impl TryFrom<String> for RunId {
     type Error = NameError;
     fn try_from(text: String) -> Result<Self, NameError> {
-        if text.is_empty()
-            || text.len() > 128
-            || !text
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_'))
-        {
+        if !token(&text, limit::RUN_ID_BYTES) || text == "." || text == ".." {
             return Err(NameError::RunId);
         }
         Ok(RunId(text))
@@ -135,13 +129,52 @@ impl FromStr for RunId {
     }
 }
 
-impl From<RunId> for String {
-    fn from(id: RunId) -> String {
-        id.0
+impl Display for RunId {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
     }
 }
 
-impl Display for RunId {
+/// 1 to `max` ASCII letters, digits, `-`, `.` or `_`.
+fn token(text: &str, max: usize) -> bool {
+    (1..=max).contains(&text.len())
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_'))
+}
+
+/// The key of one argument of a tool call. A model wrote it: it is data, never instructions.
+///
+/// It is 1 to [`limit::ARGUMENT_KEY_BYTES`] ASCII letters, digits, `-`, `.` or `_`, so it holds
+/// no control character, space or quotation mark. What it means is the tool's to say.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ArgumentKey(String);
+
+impl ArgumentKey {
+    /// The key as written.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<String> for ArgumentKey {
+    type Error = NameError;
+    fn try_from(text: String) -> Result<Self, NameError> {
+        if !token(&text, limit::ARGUMENT_KEY_BYTES) {
+            return Err(NameError::ArgumentKey);
+        }
+        Ok(ArgumentKey(text))
+    }
+}
+
+impl FromStr for ArgumentKey {
+    type Err = NameError;
+    fn from_str(text: &str) -> Result<Self, NameError> {
+        ArgumentKey::try_from(text.to_owned())
+    }
+}
+
+impl Display for ArgumentKey {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
     }
@@ -151,8 +184,7 @@ const TASK_PREFIX: &str = "urn:agent-task:run:";
 const REQUEST_PREFIX: &str = "urn:grant-request:run:";
 
 /// `urn:agent-task:run:{id}`: an agent's task in words, for one run.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
-#[serde(into = "String")]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct AgentTaskName {
     /// The run the task belongs to.
     pub run: RunId,
@@ -179,15 +211,8 @@ impl TryFrom<String> for AgentTaskName {
     }
 }
 
-impl From<AgentTaskName> for String {
-    fn from(name: AgentTaskName) -> String {
-        name.to_string()
-    }
-}
-
 /// `urn:grant-request:run:{id}:id:{n}`: the `n`th request a run made to a person.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
-#[serde(into = "String")]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct GrantRequestName {
     /// The run that asked.
     pub run: RunId,
@@ -227,13 +252,21 @@ impl TryFrom<String> for GrantRequestName {
     }
 }
 
-impl From<GrantRequestName> for String {
-    fn from(name: GrantRequestName) -> String {
-        name.to_string()
-    }
-}
-
 crate::parse::deserialize_checked!(Name, |e: NameError| e.clause());
 crate::parse::deserialize_checked!(RunId, |e: NameError| e.clause());
 crate::parse::deserialize_checked!(AgentTaskName, |e: NameError| e.clause());
 crate::parse::deserialize_checked!(GrantRequestName, |e: NameError| e.clause());
+crate::parse::deserialize_checked!(ArgumentKey, |e: NameError| e.clause());
+
+/// Serialize each name as its text. No name converts into a `String`; `Display` and `as_str`
+/// read it.
+macro_rules! serialize_display {
+    ($($type:ty),*) => {$(
+        impl serde::Serialize for $type {
+            fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+                s.collect_str(self)
+            }
+        }
+    )*};
+}
+serialize_display!(Name, RunId, AgentTaskName, GrantRequestName, ArgumentKey);

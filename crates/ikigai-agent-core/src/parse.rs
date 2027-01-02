@@ -11,8 +11,13 @@ pub mod limit {
     pub const TURN_BYTES: usize = 256 * 1024;
     /// The largest single tool call, in bytes.
     pub const CALL_BYTES: usize = 64 * 1024;
-    /// The largest tool answer, in bytes: the answer ceiling plus room for its name and framing.
-    pub const ANSWER_BYTES: usize = MAX_ANSWER_BYTES as usize + 16 * 1024;
+    /// The largest tool answer, in bytes.
+    ///
+    /// The promise is [`MAX_ANSWER_BYTES`] of text: any answer whose text is within it parses.
+    /// JSON writes a control character such as U+0001 as six bytes (`\u0001`), so this is six
+    /// times the text ceiling, plus room for the name (each of its bytes at most two when
+    /// escaped), the refusal fields and the framing.
+    pub const ANSWER_BYTES: usize = 6 * MAX_ANSWER_BYTES as usize + 16 * 1024;
     /// The deepest nesting of any input, counting the outer object.
     pub const DEPTH: usize = 8;
     /// The most tool calls in one turn.
@@ -27,6 +32,12 @@ pub mod limit {
     pub const MAX_ANSWER_BYTES: u32 = 1024 * 1024;
     /// The longest name, in bytes.
     pub const NAME_BYTES: usize = 2048;
+    /// The longest argument key, in bytes.
+    pub const ARGUMENT_KEY_BYTES: usize = 64;
+    /// The longest text of a kernel's refusal, in bytes.
+    pub const REFUSAL_TEXT_BYTES: usize = 4096;
+    /// The longest run id, in bytes.
+    pub const RUN_ID_BYTES: usize = 128;
 }
 
 /// Why an input was refused. Its sentence names the problem and what to do, and never repeats
@@ -159,3 +170,29 @@ macro_rules! deserialize_checked {
     };
 }
 pub(crate) use deserialize_checked;
+
+/// A JSON object and only an object: serde's derived structs also take an array of their
+/// fields in order, which would give one value two forms. This refuses the array.
+pub(crate) struct Object<T>(pub(crate) T);
+
+impl<'de, T: serde::Deserialize<'de>> serde::Deserialize<'de> for Object<T> {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct Visit<T>(std::marker::PhantomData<T>);
+        impl<'de, T: serde::Deserialize<'de>> serde::de::Visitor<'de> for Visit<T> {
+            type Value = T;
+            fn expecting(&self, f: &mut Formatter<'_>) -> fmt::Result {
+                f.write_str("an object")
+            }
+            fn visit_map<A: serde::de::MapAccess<'de>>(self, map: A) -> Result<T, A::Error> {
+                T::deserialize(serde::de::value::MapAccessDeserializer::new(map))
+            }
+        }
+        d.deserialize_map(Visit(std::marker::PhantomData))
+            .map(Object)
+    }
+}
+
+/// Whether `text` is 1 to 128 bytes of printable ASCII with no space.
+pub(crate) fn plain(text: &str) -> bool {
+    (1..=128).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_graphic())
+}

@@ -12,13 +12,16 @@
 //!
 //! # Whose words are whose
 //!
-//! [`Instructions`] come only from a task. Text read from a name is a [`ReadText`], and text a
-//! model wrote is a [`ModelText`]. There is no conversion between the three, so a guest cannot
-//! pass what it read, or what the model wrote, where the task's instructions are expected
-//! without writing the copy out by hand.
+//! [`Instructions`] are made only by [`Instructions::new`], from a `String` or a `&str`, or by
+//! parsing a [`Task`]. Text read from a name is a [`ReadText`], text a model wrote is a
+//! [`ModelText`], an argument's key is an [`ArgumentKey`], and the kernel's words when it refused
+//! are a [`RefusalText`]. None of these, and no name, converts into a `String` or into
+//! `Instructions`. Each can still be read with `as_str`, so a guest can copy what it read into
+//! instructions only by writing `Instructions::new(read.as_str())`, a copy a reviewer can see.
 //!
-//! What this does not cover: the types keep the three apart in a guest's code. They do not stop
-//! a model from following instructions it reads, and they do not limit what the agent may do.
+//! What this does not cover: the types keep these apart in a guest's code; they do not stop the
+//! `as_str` copy above. They do not stop a model from following instructions it reads, and they
+//! do not limit what the agent may do.
 //! The kernel's check of the run's grant is the limit. A tool list only narrows what is offered
 //! to the model.
 //!
@@ -26,7 +29,9 @@
 //!
 //! Every `parse` function refuses an input over its byte limit, or nested deeper than its depth
 //! limit, before a parser is given it. Each limit is a constant in [`limit`]. The depth scan
-//! counts brackets outside strings; JSON syntax and string decoding belong to serde_json.
+//! counts brackets outside strings; JSON syntax and string decoding belong to serde_json. Each
+//! value has one form: an object is never accepted as an array, and a member or an argument key
+//! is never accepted twice.
 //!
 //! What this does not cover: the limits bound the input, not the memory of the parsed value,
 //! which can be a few times the input's size. A [`Refusal`] never repeats the input's text.
@@ -38,7 +43,7 @@ mod task;
 mod text;
 
 pub use call::{CallId, Outcome, Refusal as KernelRefusal, ToolAnswer, ToolCall, Turn, Verb};
-pub use name::{AgentTaskName, GrantRequestName, Name, NameError, RunId};
+pub use name::{AgentTaskName, ArgumentKey, GrantRequestName, Name, NameError, RunId};
 pub use parse::{limit, Refusal};
 pub use task::{Limits, Model, Task};
-pub use text::{Instructions, ModelText, ReadText};
+pub use text::{Instructions, ModelText, ReadText, RefusalText};
