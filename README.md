@@ -22,7 +22,21 @@ from carrying private text to a place it was also allowed to write.
 It is a set of crates over [ikigai-runtime](https://github.com/ikigai-rs/ikigai-runtime), which runs
 the guests. The runtime does not depend on anything here.
 
-The agent itself is still a scaffold. The first unpublished piece,
+The agent itself is still a scaffold. Its data comes first:
+[`ikigai-agent-core`](crates/ikigai-agent-core) holds what the guest, the host and the test kit
+all read. That is the task (instructions, the names offered as tools, a step ceiling, an answer
+size, output names and a model), the form of a tool call and its answer, and the agent's own names,
+`urn:agent-task:run:{id}` and `urn:grant-request:run:{id}:id:{n}`. Text read from a name, text a
+model wrote, an argument's key and a kernel's refusal each have their own type. The task's
+instructions are made only from a `String` or a `&str`, or by parsing a whole task, and no name or
+text type converts into either. A guest can still copy text out with `as_str`; the types make that
+copy visible, not impossible. Each parse refuses input over its byte limit, or nested deeper than 8
+levels, before a parser sees it, and takes each value in one form only. An answer whose text is
+within the 1 MiB ceiling always parses, however JSON escapes it. The types keep whose words are
+whose in the code; they do not stop a model from following what it reads. The kernel's check of the run's grant is the limit, never the tool list. The crate depends
+on serde and serde_json, links no engine, and builds for wasm32 and native.
+
+The first unpublished piece,
 [`vector-append-check`](pieces/vector-append-check), compares two JSON vector files. Its
 `check(before, after)` function returns a report you can print or serialize with serde. Each file
 can be up to 8 MiB and 64 levels deep, counting the outer object. Those limits do not bound the
